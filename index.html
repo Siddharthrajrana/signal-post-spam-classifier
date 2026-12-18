@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check an English SMS for spam with an offline NLP classifier. Inspect the words that shaped the result without uploading your message.">
+  <title>SMS Spam Classifier &mdash; Signal Post</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="model.js"></script>
+  <script defer src="classifier.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to classifier</a>
+  <header class="row">
+    <strong class="brand"><span aria-hidden="true">SRR</span> Signal Post</strong>
+    <nav class="row">
+      <a href="#benchmark">Benchmark &darr;</a>
+      <a href="#method">How it works &darr;</a>
+    </nav>
+  </header>
+  <main id="main">
+    <h1>SMS Spam Classifier</h1>
+    <p class="subtitle">Logistic regression</p>
+    <p class="intro">Paste an English text or compare the two coffee messages. Both say &ldquo;free&rdquo;.</p>
+    <div class="workspace">
+      <form aria-label="Spam classifier" novalidate autocomplete="off">
+        <div class="row">
+          <label for="message">Your message</label>
+          <button type="button" id="clear">Clear</button>
+        </div>
+        <div class="editor">
+          <textarea id="message" required maxlength="2000" spellcheck="false" aria-describedby="error"
+            placeholder="Type or paste a message here..."></textarea>
+          <span id="counter">0 / 2000</span>
+        </div>
+        <p role="alert" id="error"></p>
+        <div class="samples">
+          <button type="button" data-example="Are you free for filter coffee after work?">Coffee invite</button>
+          <button type="button" data-example="Your free coffee voucher is ready. Claim your prize now!">Coffee voucher</button>
+          <button type="button" data-example="Hey! Are we still meeting for lunch tomorrow?">Lunch plans</button>
+          <button type="button" data-example="Congratulations! You won a free gift. Click here to claim your prize now!">Prize offer</button>
+          <button type="button" data-example="Urgent! Your account has been suspended. Verify now at https://example.com">Account alert</button>
+        </div>
+        <button class="primary row" type="submit" disabled>Analyze message <kbd>Ctrl / Cmd + Enter</kbd></button>
+        <noscript>Enable JavaScript to run the classifier locally.</noscript>
+      </form>
+      <section class="result" aria-labelledby="result-label">
+        <h2 id="result-label">Prediction</h2>
+        <div>
+          <div role="status" aria-atomic="true">
+            <h3 id="verdict">Waiting for text</h3>
+            <p id="description">Run the classifier to see which words tipped the score.</p>
+          </div>
+          <div class="row score-label">Spam score <strong id="score" aria-hidden="true">--</strong></div>
+          <div class="scale" role="meter" aria-label="Spam score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-hidden="true">
+            <span class="marker"></span><span class="pointer"></span>
+          </div>
+          <div class="ticks"><span>0%</span><span>50% cutoff</span><span>100%</span></div>
+          <div id="analysis" hidden>
+            <div class="row legend"><span class="spam">Spam (+)</span><span class="legit">Legitimate (&minus;)</span></div>
+            <h4>Strongest signals</h4>
+            <div id="signals" class="signals"></div>
+            <details class="math">
+              <summary>How this score was calculated</summary>
+              <p id="calculation"></p>
+              <p>Each distinct term counts once. The model converts the total to a score using 1 / (1 + e<sup>&minus;total</sup>). Scores of 50% or higher predict spam.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p class="privacy">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="3" y="8" width="14" height="10" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 4v3"/>
+      </svg>
+      Runs in your browser. No messages are uploaded or saved by this app.
+    </p>
+    <section id="benchmark" class="benchmark" aria-labelledby="bench-title" hidden>
+      <h2 id="bench-title">Model benchmark</h2>
+      <p id="coverage"></p>
+      <dl class="metrics">
+        <div><dt>Accuracy</dt><dd id="accuracy"></dd><dd>Correct predictions overall</dd></div>
+        <div><dt>Spam precision</dt><dd id="precision"></dd><dd>Spam flags that were right</dd></div>
+        <div><dt>Spam recall</dt><dd id="recall"></dd><dd>Actual spam caught</dd></div>
+        <div><dt>F1 score</dt><dd id="f1"></dd><dd>Harmonic mean of precision and recall</dd></div>
+      </dl>
+      <div class="breakdown">
+        <div>
+          <h3>Accuracy comparison</h3>
+          <div class="row">Logistic regression <strong id="model-rate"></strong></div>
+          <progress max="1" class="model-rate" aria-label="Model accuracy"></progress>
+          <div class="row">Always predict legitimate <strong id="baseline"></strong></div>
+          <progress max="1" class="baseline" aria-label="Baseline accuracy"></progress>
+          <p id="comparison"></p>
+        </div>
+        <table>
+          <caption>Confusion matrix</caption>
+          <thead><tr><th scope="col">Actual</th><th scope="col">Flagged spam</th><th scope="col">Predicted legitimate</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Spam</th><td class="correct" id="tp"></td><td id="fn"></td></tr>
+            <tr><th scope="row">Legitimate</th><td id="fp"></td><td class="correct" id="tn"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Training data</h3>
+      <p id="training"></p>
+      <p>We removed duplicate word sets before splitting the UCI SMS Spam Collection. We used the held-out split to check model revisions, so these are development results, not an independent audit.</p>
+    </section>
+    <details id="method">
+      <summary>How the classifier works</summary>
+      <p>The logistic regression model counts each distinct word once and groups links, amounts and numbers into shared categories. Positive weights increase the spam score and negative weights lower it.</p>
+      <p>Each recognized term shifts the score toward spam or legitimate. The model starts with a bias toward legitimate messages. A score of 50% or more predicts spam. The score is not a verified probability or a safety check.</p>
+      <p>Accuracy measures performance across labeled examples, not the chance that a particular result is correct. Short texts, newer scams and non-English messages can be misclassified.</p>
+    </details>
+  </main>
+  <footer class="row">Built by Siddharth Raj Rana <a href="https://doi.org/10.24432/C5CC84">UCI SMS Spam Collection &nearr;</a></footer>
+</body>
+</html>
